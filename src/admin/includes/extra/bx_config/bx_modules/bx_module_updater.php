@@ -10,8 +10,8 @@
     'repo'          => 'bx-module-updater',
     'key'           => 'HoSlvK+2xyw5I3FgoyYjiRcwLwNWfgt4ffzZHRZMT+Q=',
     'allowed_paths' => [
-        'admin/includes/modules/system',
         'admin/includes/classes/BX/Github',
+        'admin/includes/modules/system',
         'admin/images/icons/heading',
     ],
 ];

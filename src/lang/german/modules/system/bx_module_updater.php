@@ -53,8 +53,11 @@ define('MODULE_BX_MODULE_UPDATER_SORT_ORDER_DESC' , 'Position in der Modul-Liste
 define('MODULE_BX_MODULE_UPDATER_VERSION_TITLE' , 'Version');
 define('MODULE_BX_MODULE_UPDATER_VERSION_DESC' , 'Installierte Updater-Version');
 
-define('MODULE_BX_MODULE_UPDATER_CONFIG_ID_TITLE' , 'Konfigurations-ID');
-define('MODULE_BX_MODULE_UPDATER_CONFIG_ID_DESC' , 'Automatisch ermittelt.');
+define('MODULE_BX_MODULE_UPDATER_CONFIG_GROUP_ID_TITLE' , 'Konfigurations-ID');
+define('MODULE_BX_MODULE_UPDATER_CONFIG_GROUP_ID_DESC' , 'Automatisch ermittelt.');
+
+define('MODULE_BX_MODULE_UPDATER_SCHEMA_VERSION_TITLE' , 'Schema-Version');
+define('MODULE_BX_MODULE_UPDATER_SCHEMA_VERSION_DESC' , 'Installierte Schema-Version');
 
 define('MODULE_BX_MODULE_UPDATER_UPDATE_AVAILABLE' , 'Version %s ist verfügbar. Vorhandene Moduldateien werden vor dem Update gesichert.');
 define('MODULE_BX_MODULE_UPDATER_UPDATE_BUTTON' , 'Auf Version %s aktualisieren');

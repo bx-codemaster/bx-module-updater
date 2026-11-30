@@ -3,11 +3,79 @@
 declare(strict_types=1);
 
 /**
- * Base class for module-specific database migrations.
+ * Abstrakte Basisklasse für modulspezifische Datenbankmigrationen.
  *
- * Provides common helper methods for version comparison, schema inspection,
- * and safe SQL identifier handling. Product modules should extend this class
- * and implement their own migrate() method with versioned migration blocks.
+ * AUFGABE
+ * =======
+ * Diese Klasse bündelt wiederkehrende, datenbankbezogene Grundfunktionen, die
+ * konkrete Produktmodule für die Aktualisierung ihres Schemas benötigen. Sie
+ * vergleicht Versionsgrenzen, prüft vorhandene Tabellen, Spalten, Indizes und
+ * Konfigurationseinträge und stellt eine sichere Methode zum Zitieren von
+ * SQL-Identifikatoren bereit.
+ *
+ * Die Klasse führt selbst keine Migration aus und verändert kein Schema.
+ * Produktmodule sollen von ihr erben und in einer eigenen öffentlichen oder
+ * statischen migrate()-Methode versionierte Migrationsblöcke implementieren.
+ * Der Methodenname migrate() ist derzeit lediglich eine Konvention der
+ * Basisklasse und keine abstrakt erzwungene Methodensignatur.
+ *
+ * EMPFOHLENER VERWENDUNGSABLAUF
+ * =============================
+ * 1. Die Ausgangs- und Zielversion des installierten Moduls bestimmen.
+ * 2. crossesVersion() für jede bekannte Migrationsversion aufrufen.
+ * 3. Vor jedem SQL-DDL-Schritt schema- bzw. konfigurationsbezogene Prüfungen
+ *    verwenden, damit eine unterbrochene oder wiederholte Migration sicher
+ *    erneut ausgeführt werden kann.
+ * 4. Tabellen-, Spalten- und Indexnamen über quoteIdentifier() in SQL einfügen.
+ * 5. Datenwerte weiterhin über die modified-Funktion xtc_db_input() maskieren.
+ *
+ * Ein typischer Aufruf sieht logisch wie folgt aus:
+ *
+ *   if (self::crossesVersion($fromVersion, $toVersion, '1.2.0')) {
+ *       if (!self::columnExists('beispiel_tabelle', 'neue_spalte')) {
+ *           xtc_db_query(
+ *               'ALTER TABLE ' . self::quoteIdentifier('beispiel_tabelle')
+ *               . ' ADD `neue_spalte` VARCHAR(255) NULL'
+ *           );
+ *       }
+ *   }
+ *
+ * IDEMPOTENZ UND TRANSAKTIONEN
+ * ===========================
+ * Datenbankmigrationen müssen idempotent formuliert werden: Ein wiederholter
+ * Ablauf darf weder vorhandene Spalten/Tabellen nochmals anlegen noch Daten
+ * doppelt einfügen. Die Prüfmethoden dieser Klasse unterstützen diesen Ansatz,
+ * bilden aber selbst keine Transaktion und verhindern auch keine Race Condition
+ * zwischen zwei gleichzeitig laufenden Administratoranfragen.
+ *
+ * SQL-DDL wie ALTER TABLE kann von MySQL implizit committen. Eine einzelne
+ * Datenbanktransaktion kann daher nicht zuverlässig Dateisystem-Änderungen des
+ * Updaters und sämtliche Migrationsschritte gemeinsam atomar zurücksetzen.
+ * Die konkrete Migration muss eigene Transaktionen dort verwenden, wo dies
+ * sinnvoll ist, und nach einem Teilabbruch erneut sicher ausführbar bleiben.
+ *
+ * DATENBANKVERTRAG
+ * ================
+ * Die Klasse setzt eine laufende modified-Shop-Datenbank und die modified-/
+ * xt:Commerce-Helfer xtc_db_query(), xtc_db_input(), xtc_db_num_rows() und
+ * xtc_db_fetch_array() voraus. tableExists() und columnExists() prüfen die
+ * aktuell über die Verbindung ausgewählte Datenbank. configurationExists() und
+ * nextConfigurationSortOrder() arbeiten gegen TABLE_CONFIGURATION.
+ *
+ * Datenbanktabellen können je nach Shop über ihren tatsächlichen, bereits
+ * aufgelösten Namen angegeben werden. quoteIdentifier() akzeptiert ausschließlich
+ * Buchstaben, Ziffern und Unterstriche; der daraus gewonnene Schutz gilt nur für
+ * Identifier. Literale Werte, insbesondere Benutzereingaben, müssen weiterhin
+ * als Datenwerte maskiert und niemals als Identifier behandelt werden.
+ *
+ * FEHLERVERHALTEN
+ * ===============
+ * Existenzprüfungen liefern false, wenn die zugrunde liegende Abfrage kein
+ * Ergebnisressourcen-Objekt zurückgibt. Fehler der modified-Datenbankschicht
+ * werden damit nicht in neue eigene Ausnahmetypen übersetzt. Aufrufer sollten
+ * diese booleschen Prüfergebnisse daher nicht mit einer umfassenden
+ * Datenbank-Gesundheitsprüfung verwechseln. Ungültige Identifier werden dagegen
+ * ausdrücklich mit InvalidArgumentException abgewiesen.
  *
  * @package    BX\Github
  * @author     Axel Benkert <mail@bx-coding.de>
@@ -16,16 +84,32 @@ declare(strict_types=1);
  * @link       https://github.com/bx-codemaster/bx-module-updater
  * @since      1.1.0
  * @requires   PHP >= 8.0
+ * @requires   modified-Datenbankhelfer und aktive Shop-Datenbankverbindung
+ *
+ * @see BxGithubModuleUpdater Die Klasse, die Paketupdates und optionale
+ *      Migrations-Callbacks orchestriert.
  */
 abstract class BxModuleMigration
 {
     /**
-     * Checks whether a version range crosses a specific migration version.
+     * Prüft, ob ein Versionssprung eine bestimmte Migration einschließt.
      *
-     * @param string $fromVersion  Starting version (exclusive lower bound)
-     * @param string $toVersion    Target version (inclusive upper bound)
-     * @param string $migrationVersion  Version to check for
-     * @return bool  True if migration should run (from < migrationVersion <= to)
+     * Die Untergrenze ist exklusiv und die Obergrenze inklusiv. Eine Migration für
+     * beispielsweise 1.2.0 wird bei 1.1.9 -> 1.2.0 sowie 1.1.9 -> 2.0.0 ausgeführt,
+     * nicht jedoch bei 1.2.0 -> 1.3.0. Diese Semantik macht versionierte
+     * Migrationsblöcke für jeden Upgrade-Pfad genau einmal relevant.
+     *
+     * PHPs version_compare() verarbeitet Versions- und Prä-Release-Bestandteile;
+     * die Methode validiert selbst keine SemVer-Eingabe. Die konkrete Migrations-
+     * klasse muss daher konsistente Versionswerte aus ihrer Modulkonfiguration
+     * oder aus dem Updater übergeben.
+     *
+     * @param string $fromVersion Ausgangsversion als exklusive untere Grenze.
+     * @param string $toVersion Zielversion als inklusive obere Grenze.
+     * @param string $migrationVersion Versionspunkt, an dem die Migration eingeführt wurde.
+     *
+     * @return bool True genau dann, wenn
+     *         fromVersion < migrationVersion <= toVersion gilt.
      */
     protected static function crossesVersion(string $fromVersion, string $toVersion, string $migrationVersion): bool
     {
@@ -34,10 +118,22 @@ abstract class BxModuleMigration
     }
 
     /**
-     * Checks if a table exists in the current database.
+     * Prüft, ob eine Tabelle in der aktuell ausgewählten Datenbank existiert.
      *
-     * @param string $table  Table name (without prefix)
-     * @return bool
+     * SHOW TABLES LIKE wird mit der durch xtc_db_input() maskierten Tabellen-
+     * bezeichnung ausgeführt. Das Muster darf daher die LIKE-Sonderzeichen % und
+     * _ enthalten und wird nicht als vollständige Tabellenkennung validiert. Für
+     * eine exakte technische Prüfung sollte der Aufrufer daher den literal gültigen
+     * Tabellennamen ohne solche Wildcards übergeben.
+     *
+     * @param string $table Vollständiger, von modified erwarteter Tabellenname.
+     *        Ein separater Tabellenpräfix wird von dieser Methode nicht entfernt
+     *        oder hinzugefügt.
+     *
+     * @return bool True, wenn die Abfrage erfolgreich war und mindestens eine
+     *         passende Tabellenzeile geliefert hat; andernfalls false.
+     *
+     * @sideeffect Führt eine lesende SHOW-TABLES-Abfrage aus.
      */
     protected static function tableExists(string $table): bool
     {
@@ -49,11 +145,19 @@ abstract class BxModuleMigration
     }
 
     /**
-     * Checks if a column exists in a table.
+     * Prüft, ob eine Spalte in einer Tabelle der aktuellen Datenbank existiert.
      *
-     * @param string $table   Table name
-     * @param string $column  Column name
-     * @return bool
+     * Die Abfrage verwendet INFORMATION_SCHEMA.COLUMNS, begrenzt sich auf
+     * DATABASE(), TABLE_NAME und COLUMN_NAME und liest höchstens eine Zeile.
+     * Tabellen- und Spaltenname werden als Stringwerte maskiert; quoteIdentifier()
+     * ist hier weder nötig noch zulässig.
+     *
+     * @param string $table Exakter Tabellenname in der aktuellen Datenbank.
+     * @param string $column Exakter Spaltenname.
+     *
+     * @return bool True bei vorhandener Spalte, sonst false.
+     *
+     * @sideeffect Führt eine lesende INFORMATION_SCHEMA-Abfrage aus.
      */
     protected static function columnExists(string $table, string $column): bool
     {
@@ -70,11 +174,24 @@ abstract class BxModuleMigration
     }
 
     /**
-     * Checks if an index exists on a table.
+     * Prüft, ob ein benannter Index auf einer Tabelle existiert.
      *
-     * @param string $table  Table name
-     * @param string $index  Index name (Key_name in SHOW INDEX)
-     * @return bool
+     * Der Tabellenname wird als SQL-Identifier über quoteIdentifier() eingebaut.
+     * Der gesuchte Indexname wird als Datenwert maskiert und mit der Spalte
+     * Key_name aus SHOW INDEX verglichen. Dadurch gilt sowohl PRIMARY als auch
+     * jeder gewöhnliche oder eindeutige Index als Treffer, sofern sein Name
+     * exakt übereinstimmt.
+     *
+     * @param string $table Tabellen-Identifier; nur Buchstaben, Ziffern und
+     *        Unterstriche sind erlaubt.
+     * @param string $index Exakter MySQL-Indexname aus Key_name.
+     *
+     * @return bool True, wenn SHOW INDEX erfolgreich mindestens einen passenden
+     *         Indexdatensatz liefert.
+     *
+     * @throws InvalidArgumentException Wenn $table kein sicher zitierbarer
+     *         SQL-Identifier ist.
+     * @sideeffect Führt eine lesende SHOW-INDEX-Abfrage aus.
      */
     protected static function indexExists(string $table, string $index): bool
     {
@@ -87,10 +204,19 @@ abstract class BxModuleMigration
     }
 
     /**
-     * Checks if a configuration key exists.
+     * Prüft, ob ein Konfigurationsschlüssel in modified vorhanden ist.
      *
-     * @param string $key  Configuration key
-     * @return bool
+     * Die Abfrage ist auf TABLE_CONFIGURATION beschränkt und prüft
+     * configuration_key exakt auf den maskierten Wert. Der gespeicherte
+     * configuration_value, Aktivierungsstatus oder die Gruppenzugehörigkeit sind
+     * dabei unerheblich: Ein vorhandener Datensatz gilt unabhängig vom Inhalt
+     * bereits als installiert.
+     *
+     * @param string $key Vollständiger configuration_key, etwa MODULE_X_VERSION.
+     *
+     * @return bool True bei mindestens einem passenden Konfigurationsdatensatz.
+     *
+     * @sideeffect Führt eine lesende Konfigurationsabfrage aus.
      */
     protected static function configurationExists(string $key): bool
     {
@@ -105,22 +231,41 @@ abstract class BxModuleMigration
     }
 
     /**
-     * Finds the configuration_group_id for the module.
-     * Tries common configuration keys used by modified modules.
+     * Liefert die Konfigurationsgruppen-ID für die konkrete Migrationsklasse.
      *
-     * @return int|null  Group ID or null if not found
+     * Die Basisklasse kennt weder den Modulpräfix noch die tatsächlich verwendeten
+     * Konfigurationsschlüssel. Sie liefert daher bewusst null. Eine Unterklasse,
+     * die configurationExists() oder nextConfigurationSortOrder() für ihre
+     * Installation nutzt, sollte diese Methode überschreiben und die eigene
+     * Gruppe aus bekannten modulspezifischen Schlüsseln ermitteln.
+     *
+     * Diese Methode ist kein abstract-Hook, damit Migrationsklassen, die keine
+     * Konfigurationsgruppe benötigen, sie nicht implementieren müssen.
+     *
+     * @return int|null Gruppen-ID des Moduls oder null, wenn keine Gruppe bestimmt
+     *         werden kann beziehungsweise die Basismethode verwendet wird.
      */
     protected static function configurationGroupId(): ?int
     {
-        // Override in child class with module-specific keys
+        // In der Kindklasse mit den modulspezifischen Konfigurationsschlüsseln überschreiben.
         return null;
     }
 
     /**
-     * Determines the next sort_order for a new configuration entry in a group.
+     * Ermittelt die nächste Sortierposition innerhalb einer Konfigurationsgruppe.
      *
-     * @param int $groupId  Configuration group ID
-     * @return int  Next sort_order value
+     * MAX(sort_order) wird ausschließlich für die angegebene Gruppe gelesen.
+     * COALESCE stellt bei einer leeren Gruppe den Nullwert 0 bereit. Das Ergebnis
+     * ist die kleinste Position direkt oberhalb des höchsten vorhandenen Werts
+     * und nicht die kleinste unbenutzte Lücke. Für die folgenden Einfüge-
+     * Operationen muss $groupId eine verifizierte Gruppenkennung sein.
+     *
+     * @param int $groupId Vorhandene configuration_group_id.
+     *
+     * @return int Höchste aktuelle sort_order plus eins; mindestens 1 bei einer
+     *         leeren oder nicht vorhandenen Gruppe.
+     *
+     * @sideeffect Führt eine lesende Konfigurationsabfrage aus.
      */
     protected static function nextConfigurationSortOrder(int $groupId): int
     {
@@ -135,12 +280,25 @@ abstract class BxModuleMigration
     }
 
     /**
-     * Safely quotes a SQL identifier (table/column/index name).
-     * Only allows alphanumeric and underscore characters.
+     * Validiert und setzt einen SQL-Identifier sicher in Backticks.
      *
-     * @param string $identifier  Raw identifier
-     * @return string  Backtick-quoted identifier
-     * @throws InvalidArgumentException  If identifier contains invalid characters
+     * Diese Methode ist ausschließlich für Tabellen-, Spalten- oder Indexnamen
+     * vorgesehen. Zugelassen sind ASCII-Buchstaben, Ziffern und Unterstriche,
+     * während der erste Charakter zusätzlich nicht besonders beschränkt wird.
+     * Bereits mit Backticks versehene Werte, Punktnotation wie schema.tabelle,
+     * Bindestriche, Leerzeichen und sonstige Sonderzeichen werden verworfen.
+     * Das Ergebnis ist beispielsweise `beispiel_tabelle`.
+     *
+     * Die Methode ersetzt kein Maskieren von SQL-Datenwerten. Werte wie
+     * Konfigurationsschlüssel, Suchbegriffe oder Versionen gehören in
+     * xtc_db_input() oder ein anderes vorbereitetes Statement.
+     *
+     * @param string $identifier Unmaskierter, alleiniger Tabellen-/Spalten-/Indexname.
+     *
+     * @return string Validierter, mit Backticks umschlossener SQL-Identifier.
+     *
+     * @throws InvalidArgumentException Bei leeren oder Zeichen außerhalb von
+     *         A-Z, a-z, 0-9 und Unterstrich.
      */
     protected static function quoteIdentifier(string $identifier): string
     {

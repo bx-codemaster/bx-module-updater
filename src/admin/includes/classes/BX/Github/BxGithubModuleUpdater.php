@@ -3,16 +3,17 @@
 declare(strict_types=1);
 
 /**
- * Independent, signed GitHub Release updater for modified eCommerce modules.
+ * Unabhängiger, signierter GitHub-Release-Updater für modified eCommerce.
  *
- * PURPOSE
+ * AUFGABE
  * =======
- * Checks one configured GitHub repository for a newer release, caches its
- * metadata and, after an explicit administrator action, installs a verified ZIP
- * directly into the shop. The implementation deliberately has no dependency on
- * MMLC or another distribution server.
+ * Diese Klasse prüft genau ein konfiguriertes GitHub-Repository auf eine neuere
+ * Version, speichert die ermittelten Release-Metadaten zwischen und installiert
+ * nach einer ausdrücklichen Administratoraktion ein vollständig geprüftes
+ * ZIP-Archiv direkt in den Shop. Die Implementierung ist absichtlich unabhängig
+ * von MMLC oder einem anderen Verteilserver.
  *
- * The complete trust chain is:
+ * Vollständige Vertrauenskette:
  *
  *   GitHub latest release
  *       -> exact ZIP asset for module and semantic version
@@ -21,189 +22,195 @@ declare(strict_types=1);
  *       -> SHA-256 digest of every package file
  *       -> allowed-path policy and installation
  *
- * RELEASE PACKAGE CONTRACT
- * ========================
- * Tags use semantic versions such as v1.2.4. The Release contains:
+ * VERTRAG DES RELEASE-PAKETS
+ * ==========================
+ * Tags müssen semantische Versionen wie v1.2.4 verwenden. Das Release enthält:
  *
  *   <module-name>-<version>.zip
  *   <module-name>-<version>.zip.sha256
  *
- * The ZIP is flat and uses portable, shop-relative paths:
+ * Das ZIP ist flach aufgebaut und verwendet portable, shoprelative Pfade:
  *
  *   admin/includes/modules/system/example.php
  *   lang/german/modules/system/example.php
  *   media/content/example.php
  *
- * Its root must also contain:
+ * Im Wurzelverzeichnis müssen außerdem enthalten sein:
  *
  *   .bx-module-manifest.json
  *   .bx-module-manifest.sig
  *
- * The manifest binds module name, release version and every file hash. The
- * signature is an Ed25519 detached signature, Base64 encoded, over the exact
- * manifest bytes. Both files are verified before package files reach the shop.
+ * Das Manifest bindet Modulname, Release-Version und jeden Datei-Hash.
+ * Die Signatur ist eine Base64-kodierte, abgesetzte Ed25519-Signatur über die
+ * exakten Manifest-Bytes. Beide Dateien werden geprüft, bevor Paketdateien den
+ * Shop erreichen.
  *
- * SIGNING AND KEY MANAGEMENT
- * ==========================
- * The public Ed25519 key is deployment data and may be committed with the
- * module. It is passed as constructor option "public_key". The matching private
- * key must NEVER be committed, copied into a release or installed in a shop.
+ * SIGNATUR UND SCHLÜSSELVERWALTUNG
+ * ===============================
+ * Der öffentliche Ed25519-Schlüssel ist Bereitstellungsinformation und darf mit
+ * dem Modul versioniert werden. Er wird als Konstruktoroption public_key
+ * übergeben. Der dazugehörige private Schlüssel darf NIEMALS committed, in ein
+ * Release kopiert oder in einem Shop installiert werden.
  *
- * The GitHub Actions workflow reads the private key from the organization or
- * repository Actions secret BX_RELEASE_SIGNING_KEY and signs the generated
- * manifest. One organization-wide key may sign all maintained repositories.
+ * Der GitHub-Actions-Workflow liest den privaten Schlüssel aus dem Organisations-
+ * oder Repository-Secret BX_RELEASE_SIGNING_KEY und signiert damit das erzeugte
+ * Manifest. Ein organisationsweiter Schlüssel kann alle betreuten Repositories
+ * signieren.
  *
- * Public key requirements:
- * - Base64 format;
- * - decodes to exactly 32 bytes.
+ * Anforderungen an den öffentlichen Schlüssel:
+ * - Base64-Format;
+ * - dekodiert exakt 32 Byte.
  *
- * Private key requirements:
- * - Base64 format;
- * - decodes to exactly 64 bytes;
- * - exists only in secure local/offline storage and GitHub Secrets.
+ * Anforderungen an den privaten Schlüssel:
+ * - Base64-Format;
+ * - dekodiert exakt 64 Byte;
+ * - darf nur sicher lokal/offline oder in GitHub Secrets vorliegen.
  *
- * The ZIP checksum protects transport integrity. Ed25519 proves package
- * authenticity relative to the signing key. An attacker who only changes release
- * assets cannot create an installable package. A compromised GitHub maintainer
- * may still abuse an accessible CI signing secret; therefore workflow permissions,
- * protected environments, tag rules and required reviewers are also part of the
- * trust model.
+ * Die ZIP-Prüfsumme schützt die Transportintegrität. Ed25519 belegt die
+ * Authentizität des Pakets gegenüber dem Signaturschlüssel. Wer nur Release-
+ * Assets verändert, kann daraus kein installierbares Paket herstellen. Ein
+ * kompromittierter GitHub-Maintainer mit Zugriff auf ein CI-Signatursecret
+ * bleibt jedoch relevant; Workflow-Rechte, geschützte Umgebungen, Tag-Regeln
+ * und verpflichtende Reviewer gehören deshalb zum Sicherheitsmodell.
  *
- * REQUIRED CONSTRUCTOR CONFIGURATION
- * =================================
- * - owner:              GitHub organization or user.
- * - repo:               GitHub repository name.
- * - module_name:        package/release prefix; defaults to repo.
- * - module_prefix:      upper-case modified configuration prefix.
- * - current_version:    installed semantic version.
- * - public_key:          Base64-encoded Ed25519 public key; mandatory.
- * - allowed_paths:       release paths which may be installed or removed.
+ * ERFORDERLICHE KONSTRUKTORKONFIGURATION
+ * =====================================
+ * - owner:              GitHub-Organisation oder Benutzer.
+ * - repo:               Name des GitHub-Repositories.
+ * - module_name:        Paket-/Release-Präfix; Standard ist repo.
+ * - module_prefix:      Großgeschriebener Konfigurationspräfix von modified.
+ * - current_version:    Installierte semantische Version.
+ * - public_key:          Base64-kodierter öffentlicher Ed25519-Schlüssel, Pflicht.
+ * - allowed_paths:       Release-Pfade, die installiert oder entfernt werden dürfen.
  *
- * Optional configuration:
- * - admin_dir:             actual admin directory; normally DIR_ADMIN.
- * - shop_root:             shop root; defaults to DIR_FS_CATALOG.
- * - cache_dir:             updater state directory.
- * - github_token:          private-repository token, sent only to GitHub API.
- * - cache_ttl_seconds:     successful cache lifetime; default 1 hour.
- * - exclude_paths:         merchant-customized paths never to replace/remove.
+ * Optionale Konfiguration:
+ * - admin_dir:             Tatsächliches Admin-Verzeichnis; normalerweise DIR_ADMIN.
+ * - shop_root:             Shop-Wurzel; Standard ist DIR_FS_CATALOG.
+ * - cache_dir:             Zustandsverzeichnis des Updaters.
+ * - github_token:          Token für private Repositories; nur an GitHub-API.
+ * - cache_ttl_seconds:     Lebensdauer eines erfolgreichen Caches; Standard 1 Stunde.
+ * - exclude_paths:         Händlerangepasste Pfade, die nie ersetzt/entfernt werden.
  * - maximum_archive_size
  * - maximum_extracted_size
  * - maximum_manifest_size
  *
- * ADMIN DIRECTORY MAPPING
- * =======================
- * Release paths deliberately retain "admin/" as a portable logical prefix.
- * The updater maps that prefix to the admin directory selected during modified
- * installation:
+ * ABBILDUNG DES ADMIN-VERZEICHNISSES
+ * =================================
+ * Release-Pfade behalten absichtlich "admin/" als portables, logisches Präfix.
+ * Der Updater bildet dieses Präfix auf das bei der modified-Installation gewählte
+ * tatsächliche Admin-Verzeichnis ab:
  *
  *   admin/includes/modules/system/example.php
  *       -> admin_1x2y3z/includes/modules/system/example.php
  *
- * Manifest and allowed_paths therefore always use "admin/". Catalog paths such
- * as includes/, lang/ and media/ are not remapped. DIR_ADMIN should be passed as
- * admin_dir by the module.
+ * Manifest und allowed_paths verwenden deshalb immer "admin/". Katalogpfade wie
+ * includes/, lang/ und media/ werden nicht abgebildet. Das Modul sollte DIR_ADMIN
+ * als admin_dir übergeben.
  *
- * CHECK AND CACHE BEHAVIOUR
+ * PRÜF- UND CACHE-VERHALTEN
  * =========================
- * checkForUpdate() requests /repos/<owner>/<repo>/releases/latest. HTTPS, every
- * redirect target, release version, asset name and repository-specific asset
- * URL are validated. Successful metadata is cached in:
+ * checkForUpdate() ruft /repos/<owner>/<repo>/releases/latest ab. HTTPS, jedes
+ * Redirect-Ziel, Release-Version, Asset-Name und die repositoryspezifische
+ * Asset-URL werden validiert. Erfolgreiche Metadaten werden gespeichert unter:
  *
  *   <shop_root>/cache/bx_github_updater/<module_name>/release.json
  *
- * Errors use a much shorter cache lifetime, preventing a temporary network
- * failure or GitHub rate limit from hiding a release for 24 hours. The UI offers
- * installation only when all three conditions hold: newer version, ZIP URL and
- * complete SHA-256 digest.
+ * Fehler verwenden eine deutlich kürzere Cache-Zeit, damit ein vorübergehender
+ * Netzwerkfehler oder ein GitHub-Limit kein Release für 24 Stunden verbirgt.
+ * Die Oberfläche darf eine Installation nur anbieten, wenn eine neuere Version,
+ * eine ZIP-URL und eine vollständige SHA-256-Prüfsumme vorliegen.
  *
- * INSTALLATION FLOW
- * =================
- * installLatestUpdate() performs this sequence:
+ * INSTALLATIONSABLAUF
+ * ===================
+ * installLatestUpdate() führt diese Schritte in dieser Reihenfolge aus:
  *
- * 1. Verify required extensions and parse the configuration.
- * 2. Acquire an exclusive, non-blocking per-module lock.
- * 3. Refresh and validate release metadata.
- * 4. Download the exact ZIP while enforcing redirect, protocol and byte limits.
- * 5. Verify the SHA-256 digest of the complete ZIP.
- * 6. Inspect entries for traversal, absolute paths, links, duplicates and size.
- * 7. Read the bounded manifest and verify its Ed25519 signature.
- * 8. Require exact agreement between ZIP entries and manifest entries.
- * 9. Stream package files into staging and hash them in 64 KiB chunks.
- * 10. Back up affected files and write a rollback record incrementally.
- * 11. Install only allowed paths and map the logical admin directory.
- * 12. Optionally run a callback that is not replaced by this package.
- * 13. Store the installed manifest and updated module configuration version.
- * 14. Write a commit marker and audit entry, then invalidate OPcache.
- * 15. Remove staging only after the committed state has been recorded.
+ * 1. Erforderliche Erweiterungen und Konfiguration prüfen.
+ * 2. Exklusive, nicht blockierende Sperre pro Modul beziehen.
+ * 3. Release-Metadaten neu laden und validieren.
+ * 4. Exaktes ZIP unter Redirect-, Protokoll- und Größenbegrenzungen laden.
+ * 5. SHA-256-Prüfsumme des vollständigen ZIP prüfen.
+ * 6. Einträge auf Pfadmanipulation, absolute Pfade, Links, Duplikate und Größe prüfen.
+ * 7. Begrenztes Manifest lesen und Ed25519-Signatur prüfen.
+ * 8. Exakte Übereinstimmung von ZIP- und Manifesteinträgen erzwingen.
+ * 9. Paketdateien in 64-KiB-Blöcken ins Staging schreiben und hashen.
+ * 10. Betroffene Dateien sichern und Rollback-Plan fortlaufend speichern.
+ * 11. Nur erlaubte Pfade installieren und logisches Admin-Verzeichnis abbilden.
+ * 12. Optionalen, nicht durch das Paket ersetzten Callback ausführen.
+ * 13. Installiertes Manifest und Modulversion speichern.
+ * 14. Commit-Markierung und Audit-Eintrag schreiben, OPcache invalidieren.
+ * 15. Staging erst nach dauerhaft dokumentiertem Commit entfernen.
  *
- * RECOVERY AND CONCURRENCY
- * ========================
- * The lock prevents parallel updates of the same module. Every changed file is
- * backed up before replacement. Obsolete files are removed only when listed in
- * the previous installed, re-verified manifest and not excluded. The existing
- * installed manifest is copied before download or package validation and its
- * original existence is recorded as had_manifest. Recovery never deletes an
- * existing manifest unless stage metadata proves that no manifest existed
- * before the update. Rollback plans, backup names and recovery paths are
- * validated before use.
+ * WIEDERHERSTELLUNG UND NEBENLÄUFIGKEIT
+ * ======================================
+ * Die Sperre verhindert parallele Updates desselben Moduls. Jede geänderte Datei
+ * wird vor dem Ersetzen gesichert. Veraltete Dateien werden nur entfernt, wenn
+ * sie im vorherigen, erneut verifizierten Manifest stehen und nicht ausgeschlossen
+ * sind. Das vorhandene installierte Manifest wird vor Download und Validierung
+ * kopiert; außerdem wird sein ursprüngliches Vorhandensein als had_manifest
+ * festgehalten. Die Wiederherstellung löscht niemals ein vorhandenes Manifest,
+ * sofern die Stage-Metadaten nicht belegen, dass vorher keines existierte.
  *
- * A committed.json marker plus stage metadata distinguishes an interrupted
- * operation from an already committed update. Recovery therefore cleans a
- * committed stage without rolling back successfully installed files; an
- * uncommitted stage is rolled back, including manifest and stored version state.
- * A compact JSON-lines audit record is appended to update-audit.log.
+ * Die Markierung committed.json und die Stage-Metadaten unterscheiden einen
+ * unterbrochenen Vorgang von einem bereits abgeschlossenen Update. Eine
+ * abgeschlossene Stage wird deshalb bereinigt, ohne installierte Dateien zurück-
+ * zuspielen; eine nicht abgeschlossene Stage wird samt Manifest und gespeicherter
+ * Version zurückgesetzt. Ein kompakter JSON-Lines-Datensatz wird an
+ * update-audit.log angehängt.
  *
- * A database transaction cannot atomically span filesystem, MySQL DDL and PHP
- * process lifetime. Migration callbacks must therefore be idempotent, manage
- * their own DB transactions and tolerate an earlier partial execution.
- * Package migrations must run in the following request so PHP loads the newly
- * installed class definition.
+ * Eine Datenbanktransaktion kann Dateisystem, MySQL-DDL und PHP-Prozessdauer
+ * nicht atomar überspannen. Migrations-Callbacks müssen daher idempotent sein,
+ * eigene Transaktionen verwalten und eine frühere Teil-Ausführung tolerieren.
+ * Paketmigrationen gehören in den nachfolgenden Request, damit PHP die neu
+ * installierte Klassendefinition lädt.
  *
- * SECURITY POLICY
- * ===============
- * - HTTPS only with explicit TLS verification.
- * - Every redirect destination is checked again.
- * - GitHub token is sent only to api.github.com.
- * - Repository-specific exact asset names and URLs only.
- * - No traversal, absolute path, backslash path, duplicate or symlink.
- * - No undeclared archive file and no write outside allowed_paths.
- * - Dotfiles, cache paths and sensitive files such as configure.php are denied.
- * - ZIP download, unpacked total and manifest sizes are bounded.
- * - Ordinary package files are streamed instead of fully buffered in memory.
- * - Download progress uses CURLOPT_XFERINFOFUNCTION where available and falls
- *   back to CURLOPT_PROGRESSFUNCTION on PHP 8.0/8.1.
- * - public_key is mandatory; unsigned packages cannot be installed.
- * - The locally stored installed manifest is re-verified by signature before it
- *   is allowed to drive obsolete-file deletion.
+ * SICHERHEITSRICHTLINIE
+ * =====================
+ * - Ausschließlich HTTPS mit expliziter TLS-Prüfung.
+ * - Jedes Redirect-Ziel wird erneut geprüft.
+ * - GitHub-Token wird nur an api.github.com gesendet.
+ * - Nur exakte, repositoryspezifische Asset-Namen und URLs.
+ * - Keine Traversals, absoluten Pfade, Backslashes, Duplikate oder Symlinks.
+ * - Keine nicht deklarierten Archiveinträge und keine Schreibvorgänge außerhalb
+ *   von allowed_paths.
+ * - Dotfiles, Cache-Pfade und sensible Dateien wie configure.php sind gesperrt.
+ * - Download-, Entpack- und Manifestgrößen sind begrenzt.
+ * - Normale Paketdateien werden gestreamt statt vollständig in den Speicher geladen.
+ * - CURLOPT_XFERINFOFUNCTION wird, wo verfügbar, mit Rückfall auf
+ *   CURLOPT_PROGRESSFUNCTION verwendet.
+ * - public_key ist Pflicht; unsignierte Pakete können nicht installiert werden.
+ * - Das lokal gespeicherte Manifest wird vor dem Löschen veralteter Dateien
+ *   erneut anhand seiner Signatur verifiziert.
  *
- * CALLER RESPONSIBILITIES
- * =======================
- * This class does not inspect the modified admin session or ACL. The caller
- * must expose update actions only to authenticated administrators, use a
- * CSRF-protected POST, escape release notes/URLs before HTML output and provide
- * an idempotent migration callback where needed. A business-critical production
- * update should additionally have a normal shop/database backup.
+ * VERANTWORTUNG DES AUFRUFERS
+ * ===========================
+ * Diese Klasse prüft weder modified-Admin-Sitzung noch ACL. Der Aufrufer muss
+ * Update-Aktionen auf authentifizierte Administratoren beschränken, schreibende
+ * POST-Aktionen gegen CSRF schützen, Release-Texte/URLs vor HTML-Ausgabe maskieren
+ * und bei Bedarf einen idempotenten Migrations-Callback bereitstellen. Für
+ * produktionskritische Updates wird zusätzlich eine normale Shop-/Datenbanksicherung
+ * empfohlen.
  *
- * RUNTIME REQUIREMENTS
- * ====================
- * - PHP 8.0 or newer.
- * - ext-curl for API requests and downloads.
- * - ext-zip for archive validation.
- * - ext-sodium for Ed25519 signature verification.
- * - modified DIR_FS_CATALOG and TABLE_CONFIGURATION.
- * - modified xtc_db_query(), xtc_db_input() and xtc_db_num_rows().
- * - A writable, protected cache directory.
- * - A GitHub workflow with protected access to BX_RELEASE_SIGNING_KEY.
+ * LAUFZEITANFORDERUNGEN
+ * =====================
+ * - PHP 8.0 oder neuer.
+ * - ext-curl für API-Abfragen und Downloads.
+ * - ext-zip für die Archivvalidierung.
+ * - ext-sodium für die Ed25519-Signaturprüfung.
+ * - modified-Konstanten DIR_FS_CATALOG und TABLE_CONFIGURATION.
+ * - modified-Helfer xtc_db_query(), xtc_db_input() und xtc_db_num_rows().
+ * - Ein beschreibbares, geschütztes Cache-Verzeichnis.
+ * - Ein GitHub-Workflow mit geschütztem Zugriff auf BX_RELEASE_SIGNING_KEY.
  *
- * WINDOWS / XAMPP NOTE
- * ====================
- * CLI and Apache may load different php.ini files or extension search paths.
- * Always verify Sodium through the web SAPI. In XAMPP, Apache loads
- * C:\xampp\php\php.ini; native dependencies may require explicit LoadFile
- * entries in httpd-xampp.conf. On PHP builds affected by Windows ASLR, configure
- * opcache.file_cache and opcache.file_cache_fallback as in the current project.
- * The installer uses a bounded 300-second execution window and a private 0700
- * staging directory.
+ * HINWEIS ZU WINDOWS / XAMPP
+ * =========================
+ * CLI und Apache können unterschiedliche php.ini-Dateien und Suchpfade laden.
+ * Sodium muss deshalb immer über das Web-SAPI geprüft werden. Unter XAMPP lädt
+ * Apache C:\xampp\php\php.ini; native Abhängigkeiten können explizite
+ * LoadFile-Einträge in httpd-xampp.conf erfordern. Bei von Windows-ASLR
+ * betroffenen PHP-Builds müssen opcache.file_cache und
+ * opcache.file_cache_fallback wie im Projekt konfiguriert werden. Die Installation
+ * setzt eine begrenzte Laufzeit von 300 Sekunden und verwendet ein privates
+ * Staging-Verzeichnis mit Modus 0700.
  *
  * @package    BX\Github
  * @author     Axel Benkert <mail@bx-coding.de>
@@ -220,38 +227,119 @@ declare(strict_types=1);
  */
 class BxGithubModuleUpdater
 {
-    public const VERSION = '1.1.0';
+    /** @var string Öffentliche Versionskennung der Updater-Implementierung. */
+    public const VERSION = '1.3.7';
+
+    /** @var string GitHub-Besitzer bzw. Organisationsname. */
     private string $owner;
+
+    /** @var string Name des GitHub-Repositories. */
     private string $repo;
+
+    /** @var string Paketname und Präfix der erwarteten Release-Assets. */
     private string $moduleName;
+
+    /** @var string Großgeschriebener Präfix der modified-Konfigurationsschlüssel. */
     private string $modulePrefix;
+
+    /** @var string Beim Aufrufer konfigurierte, normalisierte Ist-Version. */
     private string $currentVersion;
+
+    /** @var string Realer, kanonischer absoluter Pfad der Shop-Wurzel. */
     private string $shopRoot;
+
+    /** @var string Shoprelatives, gegen außen verwendetes Admin-Verzeichnis. */
     private string $adminDirectory;
+
+    /** @var string Zustandspfad für Cache, Sperre, Stage, Manifest und Audit-Log. */
     private string $cacheDir;
+
+    /** @var string|null Optionales Token; wird ausschließlich an api.github.com gesendet. */
     private ?string $githubToken;
+
+    /** @var int Lebensdauer erfolgreicher Release-Prüfungen in Sekunden. */
     private int $cacheTtl;
+
+    /** @var int Maximale Größe des komprimierten Release-Archivs in Byte. */
     private int $maximumArchiveSize;
+
+    /** @var int Maximale zulässige Manifestgröße in Byte. */
     private int $maximumManifestSize;
+
+    /** @var int Summe maximal entpackter Paketdaten in Byte. */
     private int $maximumExtractedSize;
+
+    /** @var int Timeout für den Verbindungsaufbau von Update-Prüfungen. */
     private int $checkConnectTimeout;
+
+    /** @var int Gesamttimeout einer Update-Prüfung in Sekunden. */
     private int $checkTimeout;
+
+    /** @var string|null Kanonischer Base64-kodierter Ed25519-Public-Key. */
     private ?string $publicKey;
 
-    /** @var string[] */
+    /** @var string[] Händlerangepasste Pfade, die weder ersetzt noch gelöscht werden. */
     private array $excludePaths;
 
-    /** @var string[] */
+    /** @var string[] Positivliste der portablen, beschreibbaren Paketpfade. */
     private array $allowedPaths;
 
+    /** @var string Dateiname des signierten Paketmanifests im ZIP. */
     private const MANIFEST_FILE = '.bx-module-manifest.json';
+
+    /** @var string Dateiname der Base64-kodierten Manifest-Signatur. */
     private const MANIFEST_SIGNATURE_FILE = '.bx-module-manifest.sig';
+
+    /** @var string Cachedatei des letzten Release-Prüfergebnisses. */
     private const CHECK_CACHE_FILE = 'release.json';
+
+    /** @var string Signierte Beschreibung der derzeit installierten Paketdateien. */
     private const INSTALLED_MANIFEST_FILE = 'installed-manifest.json';
+
+    /** @var string Marker, der einen dauerhaft abgeschlossenen Update-Schritt markiert. */
     private const COMMIT_MARKER_FILE = 'committed.json';
+
+    /** @var string Stage-Metadaten zur Wiederherstellung von Version und Manifest. */
     private const STAGE_META_FILE = 'stage-meta.json';
+
+    /** @var string JSON-Lines-Protokolldatei erfolgreicher und fehlgeschlagener Updates. */
     private const AUDIT_LOG_FILE = 'update-audit.log';
 
+    /**
+     * Prüft und normalisiert die vollständige Konfiguration eines Modul-Updaters.
+     *
+     * Die Konfiguration wird einmalig in typisierte Eigenschaften übernommen.
+     * Pfade werden auf "/" normalisiert, Versionspräfixe v/V entfernt, Mindestwerte
+     * für Limits und Timeouts erzwungen sowie optionale Werte mit sicheren Standards
+     * versehen. Repository, Modulname, Präfix, erlaubte Pfade, Shop- und Adminwurzel
+     * und der öffentliche Schlüssel werden anschließend strikt validiert.
+     *
+     * @param array{
+     *   owner:string,
+     *   repo:string,
+     *   module_name?:string,
+     *   module_prefix:string,
+     *   current_version:string,
+     *   public_key:string,
+     *   allowed_paths:list<string>,
+     *   admin_dir?:string,
+     *   shop_root?:string,
+     *   cache_dir?:string,
+     *   github_token?:string,
+     *   cache_ttl_seconds?:int,
+     *   exclude_paths?:list<string>,
+     *   maximum_archive_size?:int,
+     *   maximum_extracted_size?:int,
+     *   maximum_manifest_size?:int,
+     *   check_connect_timeout?:int,
+     *   check_timeout?:int
+     * } $config Repository-, Modul-, Pfad-, Grenzwert- und Schlüsseldaten.
+     *
+     * @throws InvalidArgumentException Bei Pflichtfeldern, unsicheren Namen,
+     *         ungültiger SemVer-Version, fehlenden Pfaden, leerer Positivliste
+     *         oder falsch codiertem öffentlichem Schlüssel.
+     * @sideeffect Löst Shop- und Adminpfade über realpath() auf; verändert keine Dateien.
+     */
     public function __construct(array $config)
     {
         $this->owner = trim((string) ($config['owner'] ?? ''));
@@ -354,40 +442,37 @@ class BxGithubModuleUpdater
     }
 
     /**
+     * Ermittelt den neuesten verfügbaren Release- und Update-Status.
+     *
+     * Solange kein Zwangsabruf verlangt wird und release.json noch gültig ist,
+     * wird ausschließlich der lokale Cache gelesen. Fehler-Caches leben höchstens
+     * 300 Sekunden; erfolgreiche Ergebnisse verwenden die konfigurierte TTL.
+     * Gecachte ZIP- und Webseiten-URLs werden erneut auf GitHub-Zugehörigkeit
+     * geprüft, damit auch alter, manipuliert ersetzbarer Cache nicht ungeprüft
+     * in die Installation gelangt.
+     *
+     * @param bool $forceRefresh True, um auch bei gültigem Cache GitHub neu
+     *        anzufragen.
+     *
      * @return array{has_update:bool,current_version:string,latest_version:string,zip_url:?string,sha256:?string,html_url:?string,body:string,checked_at:int,error:?string}
+     *         Normalisierter Status; has_update ist nur bei gültigem ZIP und
+     *         tatsächlich neuerer Version wahr.
+     *
+     * @sideeffect Kann HTTPS-Anfragen, das geschützte Cache-Verzeichnis und
+     *             release.json aktualisieren. Cache-Schreibfehler werden als
+     *             Statusfehler zurückgegeben, nicht geworfen.
      */
     public function checkForUpdate(bool $forceRefresh = false): array
     {
-        if (!$forceRefresh && is_file($this->cacheFilePath())) {
-            $cached = json_decode((string) file_get_contents($this->cacheFilePath()), true);
+        if (!$forceRefresh) {
+            $cached = $this->getCachedUpdateStatus();
             if (
-                is_array($cached)
-                && isset($cached['checked_at'])
-                && (time() - (int) $cached['checked_at']) < (
+                $cached !== null
+                && (time() - $cached['checked_at']) < (
                     !empty($cached['error']) ? min(300, $this->cacheTtl) : $this->cacheTtl
                 )
-                && isset($cached['latest_version'])
             ) {
-                $latestVersion = $this->normalizeVersion((string) $cached['latest_version']);
-                if (
-                    !empty($cached['zip_url'])
-                    && !$this->isExpectedAssetUrl(
-                        (string) $cached['zip_url'],
-                        sprintf('%s-%s.zip', $this->moduleName, $latestVersion)
-                    )
-                ) {
-                    $cached['zip_url'] = null;
-                    $cached['has_update'] = false;
-                    $cached['error'] = 'Gecachte ZIP-URL ist nicht gültig.';
-                }
-                if (!empty($cached['html_url'])) {
-                    $cached['html_url'] = $this->safeGithubReleaseUrl($cached['html_url']);
-                }
-                $cached['has_update'] = empty($cached['error'])
-                    && !empty($cached['zip_url'])
-                    && $this->isNewer($latestVersion, $this->currentVersion);
-                $cached['current_version'] = $this->currentVersion;
-                return array_merge($this->emptyStatus(), $cached);
+                return $cached;
             }
         }
 
@@ -401,15 +486,79 @@ class BxGithubModuleUpdater
     }
 
     /**
-     * Runs an optional, idempotent migration callback after package files are staged.
+     * Liefert ausschließlich den zuletzt gespeicherten Release-Status.
      *
-     * The callback must manage its own transactional guarantees. Database DDL may
-     * commit implicitly and cannot be rolled back together with filesystem changes.
-     * Do not pass a class from the release package itself: PHP has already loaded
-     * the old class definition in the current request.
+     * Abgelaufene Einträge werden bewusst ebenfalls zurückgegeben, damit
+     * Aufrufer Anzeigen ohne synchronen HTTPS-Abruf aktualisieren können.
+     * Fehlende oder strukturell ungültige Cache-Dateien liefern null.
      *
-     * @param null|callable(string,string):void $migration
-     * @return array{ok:bool,message:string,version?:string}
+     * @return array{has_update:bool,current_version:string,latest_version:string,zip_url:?string,sha256:?string,html_url:?string,body:string,checked_at:int,error:?string}|null
+     */
+    public function getCachedUpdateStatus(): ?array
+    {
+        $cacheFile = $this->cacheFilePath();
+        if (!is_file($cacheFile)) {
+            return null;
+        }
+
+        $cached = json_decode((string) file_get_contents($cacheFile), true);
+        if (
+            !is_array($cached)
+            || !isset($cached['checked_at'], $cached['latest_version'])
+        ) {
+            return null;
+        }
+
+        $latestVersion = $this->normalizeVersion((string) $cached['latest_version']);
+        if (!$this->isValidVersion($latestVersion)) {
+            return null;
+        }
+
+        if (
+            !empty($cached['zip_url'])
+            && !$this->isExpectedAssetUrl(
+                (string) $cached['zip_url'],
+                sprintf('%s-%s.zip', $this->moduleName, $latestVersion)
+            )
+        ) {
+            $cached['zip_url'] = null;
+            $cached['has_update'] = false;
+            $cached['error'] = 'Gecachte ZIP-URL ist nicht gültig.';
+        }
+        if (!empty($cached['html_url'])) {
+            $cached['html_url'] = $this->safeGithubReleaseUrl($cached['html_url']);
+        }
+        $cached['has_update'] = empty($cached['error'])
+            && !empty($cached['zip_url'])
+            && $this->isNewer($latestVersion, $this->currentVersion);
+        $cached['current_version'] = $this->currentVersion;
+        $cached['latest_version'] = $latestVersion;
+        $cached['checked_at'] = (int) $cached['checked_at'];
+
+        return array_merge($this->emptyStatus(), $cached);
+    }
+
+    /**
+     * Installiert das neueste Release vollständig geprüft und mit Rollback.
+     *
+     * Zunächst werden Sodium, cURL und ZipArchive, das Cache-Verzeichnis und die
+     * exklusive Modulsperre geprüft. Verwaiste Stages werden behandelt, der
+     * aktuelle Release frisch ermittelt, ZIP und Manifest validiert und erst
+     * anschließend werden Dateien mit Sicherung und Rollback-Plan installiert.
+     * Der optionale Callback läuft nach den Paketdateien. Er muss idempotent sein
+     * und eigene Transaktionen verwalten, weil Datenbank-DDL und Dateisystem nicht
+     * atomar zurückgesetzt werden können. Keine Klasse aus dem gerade installierten
+     * Paket übergeben: PHP hat die alte Definition im laufenden Request bereits geladen.
+     *
+     * @param null|callable(string,string):void $migration Optionaler Callback
+     *        mit Parametern alte Version und Zielversion.
+     *
+     * @return array{ok:bool,message:string,version?:string} Installationsstatus.
+     *         Auch Rollbackfehler und ein bereits festgeschriebener, nur noch
+     *         nicht bereinigter Update-Zustand werden verständlich gemeldet.
+     *
+     * @sideeffect Sperrt update.lock, führt Netzwerkzugriffe aus, verändert
+     *             Shopdateien und Datenbankversion, schreibt Manifest und Audit-Log.
      */
     public function installLatestUpdate(?callable $migration = null): array
     {
@@ -571,6 +720,22 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Lädt und validiert die Metadaten des neuesten GitHub-Releases.
+     *
+     * Die GitHub-REST-API wird über den für owner/repo konfigurierten Endpoint
+     * angesprochen. Aus dem Tag wird eine SemVer-Version normalisiert. Anschließend
+     * werden exakt die Asset-Namen <modul>-<version>.zip und .zip.sha256 gesucht.
+     * Eine von GitHub mitgelieferte sha256:-Digest-Angabe wird bevorzugt; andernfalls
+     * wird das Prüfsummen-Asset separat geladen und nach einem 64-stelligen Hash
+     * durchsucht. Asset-URLs werden auf das konfigurierte Repository beschränkt.
+     *
+     * @return array{has_update:bool,current_version:string,latest_version:string,zip_url:?string,sha256:?string,html_url:?string,body:string,checked_at:int,error:?string}
+     *         Normalisierter Release-Status. Bei API- oder Inhaltsfehlern bleibt
+     *         has_update false und error enthält die nutzerbezogene Ursache.
+     *
+     * @sideeffect Führt HTTPS-Anfragen an api.github.com aus.
+     */
     private function loadLatestRelease(): array
     {
         if (!extension_loaded('curl')) {
@@ -654,7 +819,31 @@ class BxGithubModuleUpdater
     }
 
     /**
-     * @return array{module:string,version:string,files:array<string,string>}
+     * Prüft ein ZIP vollständig, verifiziert das Manifest und entpackt Paketdateien.
+     *
+     * Jeder Archiveintrag wird auf sichere relative Pfade, Symlinks, Duplikate und
+     * die konfigurierte Gesamtgröße untersucht. Das Manifest und seine Signatur
+     * müssen im Wurzelverzeichnis liegen und Größenlimits einhalten. Nach erfolgreicher
+     * Ed25519-Prüfung müssen Modul, Version und Dateiliste exakt passen: Das Archiv
+     * darf keine zusätzliche reguläre Datei enthalten. Jede Manifestdatei wird dann
+     * gestreamt entpackt, während zugleich Größe und SHA-256-Hash geprüft werden.
+     *
+     * @param string $zipFile Vollständiger Pfad zum bereits per ZIP-Hash geprüften Archiv.
+     * @param string $extractDir Privates Zielverzeichnis für verifizierte Paketdateien.
+     * @param string $moduleName Erwartete Modulkennung aus der Konfiguration.
+     * @param string $version Erwartete Release-Version aus GitHub.
+     *
+     * @return array{
+     *   module:string,
+     *   version:string,
+     *   files:array<string,string>,
+     *   manifest_json:string,
+     *   manifest_signature:string
+     * } Verifiziertes Manifest einschließlich Originalbytes für spätere Speicherung.
+     *
+     * @throws RuntimeException Bei unsicherem ZIP, ungültiger Signatur, Abweichungen
+     *         zwischen Manifest und Archiv, Größenüberschreitung oder Hashfehler.
+     * @sideeffect Schreibt verifizierte Paketdateien in das Staging-Verzeichnis.
      */
     private function readAndValidateArchive(
         string $zipFile,
@@ -839,6 +1028,20 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Prüft eine abgesetzte Ed25519-Signatur über die exakten Manifest-Bytes.
+     *
+     * Öffentlicher Schlüssel und Signatur müssen jeweils striktes Base64 enthalten
+     * und nach dem Dekodieren exakt den von libsodium erwarteten Byte-Längen
+     * entsprechen. Es findet keinerlei JSON-Neukodierung statt, da bereits
+     * whitespace-neutrale Änderungen die Signatur ungültig machen würden.
+     *
+     * @param string $manifest Unveränderte Rohbytes der Manifestdatei.
+     * @param string $signature Base64-kodierte abgesetzte Ed25519-Signatur.
+     *
+     * @return bool True nur bei vorhandener Sodium-Erweiterung, gültigen Längen
+     *         und positiv verifizierter Signatur.
+     */
     private function verifyManifestSignature(string $manifest, string $signature): bool
     {
         if (!extension_loaded('sodium')) {
@@ -854,7 +1057,25 @@ class BxGithubModuleUpdater
     }
 
     /**
+     * Wendet ein vollständig verifiziertes Paket auf den Shop an.
+     *
+     * Zuerst werden ausschließlich erlaubte und nicht ausgeschlossene Dateien aus
+     * dem zuvor installierten Manifest entfernt, wenn sie im neuen Paket fehlen.
+     * Danach werden neue oder geänderte Dateien Zielverzeichnis für Zielverzeichnis
+     * in den realen Shop kopiert. Vor jeder ersten Änderung wird der bisherige
+     * Zustand gesichert und rollback.json atomar aktualisiert. Unveränderte Dateien
+     * anhand des bekannten Manifest-Hashes werden übersprungen.
+     *
+     * @param string $extractDir Staging-Verzeichnis mit bereits gehashten Release-Dateien.
      * @param array{module:string,version:string,files:array<string,string>} $manifest
+     *        Verifiziertes Manifest des Zielzustands.
+     * @param string $stageDir Aktive Stage für Sicherungen und Rollback-Plan.
+     *
+     * @return int Anzahl der tatsächlich installierten, ersetzten oder entfernten Dateien.
+     *
+     * @throws RuntimeException Bei unsicheren Zielen, Kopierfehlern oder verbotenen
+     *         symbolischen Links.
+     * @sideeffect Ändert Shopdateien; erstellt Backups und aktualisiert rollback.json.
      */
     private function applyPackage(string $extractDir, array $manifest, string $stageDir): int
     {
@@ -953,6 +1174,23 @@ class BxGithubModuleUpdater
         return $changedFiles;
     }
 
+    /**
+     * Setzt Dateisystemänderungen anhand des persistenten Rollback-Plans zurück.
+     *
+     * Der Plan wird in umgekehrter Reihenfolge abgearbeitet. Für Verzeichnisse
+     * wird nur eine leere, erlaubte Neuanlage entfernt. Für Dateien wird abhängig
+     * vom ursprünglichen Zustand entweder die vorhandene Sicherungskopie
+     * wiederhergestellt oder eine neu hinzugefügte Datei gelöscht. Jeder
+     * Eintrag wird unmittelbar vor Nutzung erneut gegen Positivliste, Ausschlüsse
+     * und sichere Zielpfade validiert.
+     *
+     * @param string $stageDir Stage mit rollback.json und Sicherungsdateien.
+     *
+     * @return list<string> Fehlermeldungen pro nicht wiederherstellbarem Eintrag;
+     *         ein leeres Array signalisiert einen vollständigen Rollback.
+     *
+     * @sideeffect Stellt Shopdateien wieder her oder entfernt neu angelegte Ziele.
+     */
     private function rollback(string $stageDir): array
     {
         $planPath = $stageDir . '/rollback.json';
@@ -1014,6 +1252,25 @@ class BxGithubModuleUpdater
         return $errors;
     }
 
+    /**
+     * Sichert den Ausgangszustand einer Zieldatei und erweitert den Rollback-Plan.
+     *
+     * Ein Eintrag pro relativem Pfad genügt, auch wenn die Datei im Ablauf mehrfach
+     * betroffen wäre. Für vorhandene normale Dateien wird eine Kopie mit zufälligem
+     * 16-stelligem Hex-Namen erstellt. Der Plan dokumentiert stets, ob das Ziel
+     * ursprünglich existierte, und wird vor jeder weiteren Änderung atomar
+     * gespeichert.
+     *
+     * @param string $target Absoluter, bereits abgebildeter Zielpfad.
+     * @param string $relativePath Portabler Manifestpfad als Plan- und Indexschlüssel.
+     * @param string $backupDir Verzeichnis der aktuellen Stage für Sicherungskopien.
+     * @param array<int,array<string,mixed>> $rollbackPlan Referenz auf den Plan.
+     * @param array<string,int> $rollbackIndex Referenz auf bereits erfasste Pfade.
+     * @param string $rollbackPlanPath Persistenter JSON-Pfad des Rollback-Plans.
+     *
+     * @throws RuntimeException Bei Symlink, Kopierfehler oder fehlerhaftem Schreiben.
+     * @sideeffect Schreibt Sicherungsdatei und rollback.json.
+     */
     private function backupTarget(
         string $target,
         string $relativePath,
@@ -1047,6 +1304,21 @@ class BxGithubModuleUpdater
         $this->writeJsonAtomically($rollbackPlanPath, $rollbackPlan);
     }
 
+    /**
+     * Legt fehlende Zielverzeichnisse an und protokolliert sie für den Rollback.
+     *
+     * Der relative Verzeichnispfad wird Segment für Segment geprüft. Bereits
+     * vorhandene echte Verzeichnisse bleiben unberührt; Dateien oder Links an
+     * einer Verzeichnisposition werden abgelehnt. Nur neu erzeugte Verzeichnisse
+     * erhalten einen directory-Eintrag im Rollback-Plan.
+     *
+     * @param string $relativeDirectory Portabler Verzeichnispfad aus dem Paket.
+     * @param array<int,array<string,mixed>> $rollbackPlan Referenz auf den Plan.
+     * @param array<string,int> $rollbackIndex Referenz zur Duplikaterkennung.
+     * @param string $rollbackPlanPath Persistenter Pfad des Rollback-Plans.
+     *
+     * @sideeffect Erzeugt Verzeichnisse und aktualisiert rollback.json.
+     */
     private function recordTargetDirectories(
         string $relativeDirectory,
         array &$rollbackPlan,
@@ -1079,6 +1351,19 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Liest das installierte Manifest nur nach erneuter Authentizitätsprüfung.
+     *
+     * Ohne lokale Datei wird ein leeres Manifest zurückgegeben. Rohbytes und
+     * gespeicherte Signatur müssen mit dem aktuellen öffentlichen Schlüssel
+     * verifizierbar sein. Modulname, Dateiliste, Hashformat, erlaubte Pfade und
+     * Ausschlüsse werden erneut geprüft. Eine ungültige Datei gilt absichtlich
+     * als nicht auswertbarer Stand und darf keine Löschentscheidung treiben.
+     *
+     * @return array<string,mixed> Validiertes Manifest oder [].
+     *
+     * @sideeffect Liest installed-manifest.json und prüft die Signatur mit Sodium.
+     */
     private function readInstalledManifest(): array
     {
         $path = $this->cacheDir . '/' . self::INSTALLED_MANIFEST_FILE;
@@ -1116,6 +1401,19 @@ class BxGithubModuleUpdater
         return $manifest;
     }
 
+    /**
+     * Aktualisiert die installierte Modulversion in der modified-Konfiguration.
+     *
+     * Der Konfigurationsschlüssel wird aus modulePrefix gebildet, durch
+     * modifieds Datenbankhelfer maskiert und zuerst per SELECT gesucht. Nur ein
+     * vorhandener Eintrag darf aktualisiert werden; ein fehlender Schlüssel wird
+     * als Installationsfehler behandelt statt stillschweigend neu angelegt.
+     *
+     * @param string $version Bereits validierte Zielversion.
+     *
+     * @throws RuntimeException Wenn Datensatz fehlt oder das Update fehlschlägt.
+     * @sideeffect Ändert configuration_value und last_modified in TABLE_CONFIGURATION.
+     */
     private function setInstalledVersion(string $version): void
     {
         $key = 'MODULE_' . $this->modulePrefix . '_VERSION';
@@ -1139,6 +1437,21 @@ class BxGithubModuleUpdater
         throw new RuntimeException('Die installierte Modulversion konnte nicht in der Konfiguration gefunden werden.');
     }
 
+    /**
+     * Bildet einen portablen Paketpfad sicher auf den tatsächlichen Shop-Pfad ab.
+     *
+     * Das logische Präfix admin wird durch das konfigurierte reale Admin-Verzeichnis
+     * ersetzt. Vor der Rückgabe wird jeder bereits vorhandene Elternpfad auf
+     * symbolische Links geprüft, damit ein Write nicht über einen Symlink außerhalb
+     * der Shop-Wurzel geleitet werden kann. Der endgültige Dateiname selbst wird
+     * bei Schreibvorgängen zusätzlich geprüft.
+     *
+     * @param string $relativePath Validierbarer portabler Paket- oder Stage-Pfad.
+     *
+     * @return string Absoluter Pfad innerhalb der Shop-Wurzel.
+     *
+     * @throws RuntimeException Bei unsicherem Pfad oder symbolischem Elternverzeichnis.
+     */
     private function safeTargetPath(string $relativePath): string
     {
         $this->assertSafeRelativePath($relativePath, 'Zielpfad');
@@ -1161,6 +1474,19 @@ class BxGithubModuleUpdater
         return $target;
     }
 
+    /**
+     * Verwirft gefährliche oder nicht portable relative Pfade.
+     *
+     * Erlaubt sind ausschließlich nichtleere POSIX-artige relative Pfade mit /.
+     * NUL-Bytes, Backslashes, absolute Unix-/Windows-Pfade, doppelte Trenner,
+     * Leer- oder Punktsegmente, Doppelpunkte, nachgestellte Leerzeichen/Punkte
+     * und unter Windows reservierte Gerätenamen werden abgelehnt.
+     *
+     * @param string $path Zu prüfender relativer Pfad.
+     * @param string $label Kontextbezeichnung für eine verständliche Fehlermeldung.
+     *
+     * @throws RuntimeException Sobald ein unsicheres Merkmal gefunden wird.
+     */
     private function assertSafeRelativePath(string $path, string $label): void
     {
         if (
@@ -1192,6 +1518,24 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Führt eine begrenzte HTTPS-Anfrage an GitHub mit kontrollierten Redirects aus.
+     *
+     * Automatische cURL-Redirects sind deaktiviert, damit jedes Location-Ziel
+     * einzeln validiert werden kann. Antworten werden über einen Callback
+     * gesammelt und auf 1 MiB begrenzt. TLS-Zertifikat und Hostname werden geprüft;
+     * Authentifizierung wird bei Weiterleitungen nicht an andere Hosts übernommen.
+     * Maximal vier Redirect-Schritte werden verarbeitet.
+     *
+     * @param string $url Bereits erwartete oder aus geprüftem Redirect stammende URL.
+     * @param string $accept Wert des Accept-Headers für GitHub-API oder Asset.
+     *
+     * @return string Unveränderter Antwortkörper eines HTTP-2xx-Ergebnisses.
+     *
+     * @throws RuntimeException Bei ungültiger URL, cURL-/Netzwerkfehler,
+     *         Größenüberschreitung, HTTP-Fehler oder Redirect-Schleife.
+     * @sideeffect Führt eine externe HTTPS-Anfrage aus.
+     */
     private function request(string $url, string $accept): string
     {
         $attempt = 0;
@@ -1252,6 +1596,22 @@ class BxGithubModuleUpdater
         throw new RuntimeException('Zu viele GitHub-Redirects.');
     }
 
+    /**
+     * Lädt ein Release-Archiv begrenzt und mit erneut geprüften Redirects herunter.
+     *
+     * Der Download wird direkt in die angegebene Zieldatei geschrieben. Zwischen
+     * vier erlaubten Weiterleitungen wird jedes Ziel validiert. Fortschritts-
+     * rückmeldung, CURLOPT_MAXFILESIZE und eine abschließende Dateigröße verhindern
+     * die Überschreitung der konfigurierten Archivgrenze. Bei Fehlern wird die
+     * teilweise Zieldatei entfernt.
+     *
+     * @param string $url Validierte GitHub-URL des exakten ZIP-Assets.
+     * @param string $destination Schreibziel innerhalb der privaten Update-Stage.
+     *
+     * @throws RuntimeException Bei Vorbereitung, Netzwerk-, HTTP-, Redirect- oder
+     *         Größenfehlern.
+     * @sideeffect Überschreibt $destination und kann es bei Fehlern löschen.
+     */
     private function downloadFile(string $url, string $destination): void
     {
         $currentUrl = $url;
@@ -1339,6 +1699,19 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Erzeugt die für GitHub erlaubten HTTP-Kopfzeilen.
+     *
+     * Accept, User-Agent und die angeheftete GitHub-API-Version werden immer
+     * gesetzt. Ein konfigurierter Bearer-Token wird ausschließlich bei einem Host
+     * api.github.com hinzugefügt; Asset-Downloads und sonstige Redirect-Hosts
+     * erhalten ihn nicht.
+     *
+     * @param string $accept Erwarteter Medientyp der Antwort.
+     * @param string $url Ziel-URL, deren Host für Tokenfreigabe geprüft wird.
+     *
+     * @return list<string> Vollständige cURL-Headerzeilen.
+     */
     private function githubHeaders(string $accept, string $url): array
     {
         $headers = [
@@ -1352,6 +1725,18 @@ class BxGithubModuleUpdater
         return $headers;
     }
 
+    /**
+     * Erzwingt eine zulässige, authentifizierungsfreie HTTPS-GitHub-URL.
+     *
+     * Erlaubt sind ausschließlich api.github.com, github.com,
+     * objects.githubusercontent.com und release-assets.githubusercontent.com
+     * auf Standardport 443. Benutzerinformationen in der URL sind verboten.
+     *
+     * @param string $url Zu prüfende URL.
+     *
+     * @throws RuntimeException Bei einem unerwarteten Protokoll, Host, Port oder
+     *         eingebetteten Zugangsdaten.
+     */
     private function assertGithubUrl(string $url): void
     {
         $parts = parse_url($url);
@@ -1373,6 +1758,20 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Prüft, ob eine Asset-URL dem konfigurierten Repository und Dateinamen entspricht.
+     *
+     * API-Assets müssen exakt /releases/assets/<numerische-id> innerhalb des
+     * Repositories sein. Browser-Download-URLs müssen den Pfad
+     * /owner/repo/releases/download/<tag>/<asset> haben. Damit wird verhindert,
+     * dass Release-Metadaten auf ein anderes Repository oder einen anderen
+     * Dateinamen umleiten.
+     *
+     * @param string $url Zu prüfende GitHub-Asset-URL.
+     * @param string $expectedAssetName Erwarteter, exakter Dateiname.
+     *
+     * @return bool True nur für eine syntaktisch und repositoryseitig passende URL.
+     */
     private function isExpectedAssetUrl(string $url, string $expectedAssetName): bool
     {
         try {
@@ -1393,6 +1792,21 @@ class BxGithubModuleUpdater
         ) === 1;
     }
 
+    /**
+     * Wandelt den Location-Wert eines HTTP-Redirects in eine absolute URL um.
+     *
+     * Vollständige URLs werden unverändert übernommen und erst anschließend vom
+     * Aufrufer mit assertGithubUrl() validiert. Protokollrelative, absolute,
+     * query-only und relative Ziele werden nach RFC-artiger Basisauflösung
+     * verarbeitet; .- und ..-Segmente werden dabei normalisiert.
+     *
+     * @param string $baseUrl URL der Anfrage, die den Redirect geliefert hat.
+     * @param string $location Rohwert des Location-Headers.
+     *
+     * @return string Aufgelöstes absolutes Redirect-Ziel.
+     *
+     * @throws RuntimeException Bei leerem Ziel oder ungültiger Basis-URL.
+     */
     private function resolveRedirectUrl(string $baseUrl, string $location): string
     {
         if ($location === '') {
@@ -1438,6 +1852,17 @@ class BxGithubModuleUpdater
         return $origin . '/' . implode('/', $segments);
     }
 
+    /**
+     * Prüft, ob ein portabler Pfad unter einem Ausschlusspräfix liegt.
+     *
+     * Vergleiche sind absichtlich unabhängig von Groß-/Kleinschreibung, damit
+     * unterschiedliche Dateisysteme nicht durch eine nur anders geschriebene
+     * Konfiguration umgangen werden. Ein Pfad ist ausgeschlossen, wenn er dem
+     * Eintrag gleicht oder ein echtes Unterverzeichnis davon ist.
+     *
+     * @param string $path Portabler relativer Pfad.
+     * @return bool True bei exakt passendem oder nachgeordnetem Ausschlusspfad.
+     */
     private function isExcluded(string $path): bool
     {
         $normalizedPath = strtolower($path);
@@ -1453,6 +1878,17 @@ class BxGithubModuleUpdater
         return false;
     }
 
+    /**
+     * Entscheidet, ob eine konkrete Release-Datei installiert werden darf.
+     *
+     * Vor der Positivlistenprüfung werden Dotfiles, Cache-Dateien, index.php,
+     * Serverkonfigurationen und configure.php blockiert. Danach muss der Pfad exakt
+     * einem allowed_paths-Eintrag entsprechen oder unterhalb davon liegen. Auch
+     * hier erfolgt der Vergleich unabhängig von Groß-/Kleinschreibung.
+     *
+     * @param string $path Portabler Datei- oder Manifestpfad.
+     * @return bool True nur bei unkritischem, positiv freigegebenem Pfad.
+     */
     private function isAllowed(string $path): bool
     {
         $normalizedPath = strtolower($path);
@@ -1479,6 +1915,17 @@ class BxGithubModuleUpdater
         return false;
     }
 
+    /**
+     * Entscheidet, ob ein Verzeichnispfad Teil eines erlaubten Pfades sein darf.
+     *
+     * Anders als isAllowed() akzeptiert diese Prüfung sowohl Elternverzeichnisse
+     * eines allowed_paths-Eintrags als auch Verzeichnisse darunter. Sie wird beim
+     * Rollback für neue Verzeichnisse benötigt, deren Name selbst nicht zwingend
+     * vollständig in der Positivliste steht.
+     *
+     * @param string $path Relativer Verzeichnispfad.
+     * @return bool True bei überlappendem erlaubtem Präfix.
+     */
     private function isAllowedDirectory(string $path): bool
     {
         $normalizedDirectory = rtrim(strtolower($path), '/') . '/';
@@ -1494,11 +1941,31 @@ class BxGithubModuleUpdater
         return false;
     }
 
+    /**
+     * Normalisiert die Eingabedarstellung einer Versionsnummer.
+     *
+     * Umgebende Leerzeichen und genau das führende Git-Tag-Präfix v oder V werden
+     * entfernt. Eine semantische Validierung findet anschließend in
+     * isValidVersion() statt.
+     *
+     * @param string $version Tag- oder Konfigurationswert.
+     * @return string Bereinigte Versionsdarstellung.
+     */
     private function normalizeVersion(string $version): string
     {
         return ltrim(trim($version), 'vV');
     }
 
+    /**
+     * Prüft, ob eine Version dem unterstützten SemVer-Grundmuster entspricht.
+     *
+     * Unterstützt werden Major.Minor.Patch mit gültigen numerischen Komponenten,
+     * optionalem Pre-Release-Teil und optionalen Build-Metadaten. Ein führendes v
+     * darf an dieser Stelle nicht mehr vorhanden sein.
+     *
+     * @param string $version Bereits normalisierte Versionszeichenkette.
+     * @return bool True bei gültiger semantischer Version.
+     */
     private function isValidVersion(string $version): bool
     {
         return preg_match(
@@ -1507,16 +1974,42 @@ class BxGithubModuleUpdater
         ) === 1;
     }
 
+    /**
+     * Prüft, ob eine gültige Kandidatenversion neuer als die Ist-Version ist.
+     *
+     * @param string $candidate Normalisierte, verfügbare Release-Version.
+     * @param string $current Normalisierte installierte Version.
+     * @return bool True, wenn der Kandidat gültig und strikt größer ist.
+     */
     private function isNewer(string $candidate, string $current): bool
     {
         return $this->isValidVersion($candidate) && version_compare($candidate, $current, '>');
     }
 
+    /**
+     * Liefert den vollständigen Pfad des Release-Metadaten-Caches.
+     *
+     * @return string Modulspezifischer Pfad zu release.json.
+     */
     private function cacheFilePath(): string
     {
         return $this->cacheDir . '/' . self::CHECK_CACHE_FILE;
     }
 
+    /**
+     * Erzeugt einen sicheren, vollständig befüllten Status ohne Updateangebot.
+     *
+     * Der Status besitzt stets dieselbe Schlüsselstruktur wie ein erfolgreicher
+     * Prüfvorgang. Dadurch können Aufrufer ohne Sonderfälle arbeiten. Die
+     * installierte Version ist der Standard für latest_version; optional kann
+     * ein bereits ermittelter, aber unvollständiger Release-Tag angezeigt werden.
+     *
+     * @param string|null $error Optionale nutzerbezogene Fehlerbeschreibung.
+     * @param string|null $latestVersion Optionaler GitHub-Tag, falls bekannt.
+     *
+     * @return array{has_update:bool,current_version:string,latest_version:string,zip_url:?string,sha256:?string,html_url:?string,body:string,checked_at:int,error:?string}
+     *         Vollständiger Status mit has_update=false.
+     */
     private function emptyStatus(?string $error = null, ?string $latestVersion = null): array
     {
         return [
@@ -1532,6 +2025,17 @@ class BxGithubModuleUpdater
         ];
     }
 
+    /**
+     * Schreibt einen normalisierten Release-Status atomar in den Cache.
+     *
+     * Das Cache-Verzeichnis wird vorab angelegt und gegen direkten Webzugriff
+     * geschützt. Fehlerstatus wird mit aktuellem Zeitstempel und String-Inhalt
+     * gespeichert, damit dessen kurze Gültigkeit korrekt berechnet werden kann.
+     *
+     * @param array<string,mixed> $status Status aus loadLatestRelease().
+     * @throws RuntimeException Bei Fehlern der Verzeichnis- oder JSON-Schreibvorgänge.
+     * @sideeffect Schreibt oder ersetzt release.json.
+     */
     private function writeCache(array $status): void
     {
         $this->protectCacheDirectory();
@@ -1542,6 +2046,22 @@ class BxGithubModuleUpdater
         $this->writeJsonAtomically($this->cacheFilePath(), $status);
     }
 
+    /**
+     * Serialisiert ein Array und ersetzt eine JSON-Datei möglichst atomar.
+     *
+     * Der Zielordner wird bei Bedarf erzeugt. Der Inhalt wird zunächst in eine
+     * zufällig benannte, exklusiv geschriebene temporäre Datei gelegt. Anschließend
+     * ersetzt rename() die Zielversion. Kann die Plattform ein vorhandenes Ziel
+     * nicht direkt ersetzen, wird es erst nach erfolgreichem ersten Schreibversuch
+     * kontrolliert gelöscht und erneut ersetzt; temporäre Dateien werden bei
+     * Fehlern möglichst entfernt.
+     *
+     * @param string $path Vollständiger Zielpfad.
+     * @param array<string,mixed> $value Zu serialisierender Zustandsdatensatz.
+     *
+     * @throws RuntimeException Bei JSON-, Schreib- oder Ersetzungsfehlern.
+     * @sideeffect Erstellt oder ersetzt die angegebene JSON-Datei.
+     */
     private function writeJsonAtomically(string $path, array $value): void
     {
         $this->ensureDirectory(dirname($path));
@@ -1565,6 +2085,19 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Stellt sicher, dass ein Verzeichnis einschließlich Eltern existiert.
+     *
+     * Bereits vorhandene Verzeichnisse werden unverändert übernommen. Eine
+     * potenziell parallele Anlage durch einen anderen Prozess gilt als Erfolg,
+     * wenn der Zielpfad danach tatsächlich ein Verzeichnis ist.
+     *
+     * @param string $path Vollständiger oder kontextabhängiger Verzeichnispfad.
+     * @param int $mode Berechtigungsmodus für neu angelegte Verzeichnisse.
+     *
+     * @throws RuntimeException Wenn der Pfad nicht angelegt werden kann.
+     * @sideeffect Kann eine Verzeichniskette rekursiv erzeugen.
+     */
     private function ensureDirectory(string $path, int $mode = 0755): void
     {
         if (is_dir($path)) {
@@ -1575,6 +2108,16 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Legt das Cache-Verzeichnis an und verhindert direkten Apache-Webzugriff.
+     *
+     * Falls noch keine .htaccess existiert, wird eine Konfiguration für Apache
+     * 2.4 und ältere Versionen geschrieben. Eine vorhandene Datei wird bewusst
+     * nicht überschrieben.
+     *
+     * @throws RuntimeException Bei nicht anlegbarem Verzeichnis oder Schreibfehler.
+     * @sideeffect Erzeugt Cache-Verzeichnis und gegebenenfalls .htaccess.
+     */
     private function protectCacheDirectory(): void
     {
         $this->ensureDirectory($this->cacheDir);
@@ -1592,6 +2135,16 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Liefert ausschließlich eine sichere öffentliche GitHub-Webseiten-URL.
+     *
+     * Die URL muss syntaktisch gültig sein, HTTPS verwenden und den Host github.com
+     * besitzen. API- und Asset-Download-Hosts werden absichtlich nicht als
+     * klickbare Release-Webseiten freigegeben.
+     *
+     * @param mixed $url Wert aus einer externen GitHub-API-Antwort.
+     * @return string|null Vertrauenswürdige HTTPS-Web-URL oder null.
+     */
     private function safeGithubReleaseUrl(mixed $url): ?string
     {
         if (!is_string($url) || !filter_var($url, FILTER_VALIDATE_URL)) {
@@ -1604,6 +2157,20 @@ class BxGithubModuleUpdater
             : null;
     }
 
+    /**
+     * Bereinigt liegengebliebene Update-Stages des vorherigen Prozesslaufs.
+     *
+     * Temporäre trash-Verzeichnisse werden zuerst rekursiv entfernt. Für jede
+     * echte stage-* werden zwei Zustände unterschieden: Bei festgeschriebenem
+     * Commit bleibt der installierte Zielzustand erhalten und nur die Stage wird
+     * bereinigt. Bei unterbrochenem, nicht festgeschriebenem Vorgang werden
+     * Dateien, Verzeichnisse, Manifest und Version über Rollback und Metadaten
+     * wiederhergestellt. Fehler verhindern den Start eines weiteren Updates.
+     *
+     * @throws RuntimeException Wenn ein früherer Vorgang nicht vollständig
+     *         wiederhergestellt werden kann.
+     * @sideeffect Löscht Stages oder setzt Shop- und Konfigurationszustände zurück.
+     */
     private function recoverStaleStages(): void
     {
         foreach ((array) glob($this->cacheDir . '/trash-*') as $trashDir) {
@@ -1635,6 +2202,17 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Erkennt, ob eine Stage dauerhaft als erfolgreich installiert gilt.
+     *
+     * Der Commit-Marker allein genügt nicht: Seine version muss als Zeichenkette
+     * lesbar sein und exakt mit dem aktuellen VERSION-Konfigurationswert aus der
+     * Datenbank übereinstimmen. Dadurch wird ein lediglich vorhandener, aber
+     * nicht plausibler Marker nicht als Abschluss behandelt.
+     *
+     * @param string $stageDir Zu prüfende Stage.
+     * @return bool True nur bei plausibler Commit-Markierung und passender DB-Version.
+     */
     private function isCommittedStage(string $stageDir): bool
     {
         $markerPath = $stageDir . '/' . self::COMMIT_MARKER_FILE;
@@ -1647,6 +2225,19 @@ class BxGithubModuleUpdater
             && (string) $marker['version'] === $this->readInstalledVersion();
     }
 
+    /**
+     * Kennzeichnet eine abgeschlossene Stage durch Umbenennen und bereinigt sie.
+     *
+     * Das Verzeichnis wird aus dem stage-Namensraum in einen trash-Namensraum
+     * verschoben. Diese Trennung verhindert, dass eine Recovery es versehentlich
+     * zurückrollt. Danach wird der gesamte nicht mehr benötigte Inhalt gelöscht.
+     *
+     * @param string $stageDir Erfolgreich abgeschlossene Stage.
+     *
+     * @throws RuntimeException Wenn die Stage nicht in den Cleanup-Bereich
+     *         verschoben werden kann.
+     * @sideeffect Benennt Stage um und löscht Sicherungs-/Downloadartefakte.
+     */
     private function markStageCommitted(string $stageDir): void
     {
         $trashDir = dirname($stageDir) . '/trash-' . substr(basename($stageDir), strlen('stage-'));
@@ -1656,6 +2247,17 @@ class BxGithubModuleUpdater
         $this->removeTree($trashDir);
     }
 
+    /**
+     * Bereinigt die Artefakte einer bereits festgeschriebenen Stage.
+     *
+     * Eine noch unter stage-* liegende Stage wird nach Möglichkeit nach trash-*
+     * verschoben. Kann das Verschieben nicht erfolgen, bleibt sie für einen
+     * späteren Versuch bestehen. Dateien des installierten Moduls werden nie
+     * zurückgerollt.
+     *
+     * @param string $stageDir Bereits als committed erkannte Stage.
+     * @sideeffect Löscht Stage-/Trash-Verzeichnis, sofern möglich.
+     */
     private function removeStageAfterCommit(string $stageDir): void
     {
         $trashDir = dirname($stageDir) . '/trash-' . substr(basename($stageDir), strlen('stage-'));
@@ -1665,6 +2267,16 @@ class BxGithubModuleUpdater
         $this->removeTree($trashDir);
     }
 
+    /**
+     * Liest die aktuell in modified gespeicherte Modulversion.
+     *
+     * Der Schlüssel wird aus modulePrefix abgeleitet. Fehlende Datenbankantwort
+     * oder kein Datensatz werden absichtlich als leere Zeichenkette dargestellt,
+     * damit ein Commit-Marker in diesem Fall nicht fälschlich als gültig gilt.
+     *
+     * @return string Gespeicherte Version oder '' wenn nicht ermittelbar.
+     * @sideeffect Liest TABLE_CONFIGURATION.
+     */
     private function readInstalledVersion(): string
     {
         $key = xtc_db_input('MODULE_' . $this->modulePrefix . '_VERSION');
@@ -1679,6 +2291,17 @@ class BxGithubModuleUpdater
         return (string) ($row['configuration_value'] ?? '');
     }
 
+    /**
+     * Liest die Zielversion aus den Stage-Metadaten.
+     *
+     * Diese Information wird für Fehlermeldung und Audit-Eintrag auch dann
+     * benötigt, wenn die aktuelle Installation nicht mehr über den normalen
+     * Rückgabeweg abgewickelt wird. Fehlen oder beschädigte Metadaten fallen auf
+     * die zuletzt bekannte Ist-Version zurück.
+     *
+     * @param string $stageDir Aktuelle oder verwaiste Stage.
+     * @return string Zielversion oder aktuelle Version als Fallback.
+     */
     private function getLatestVersionFromMeta(string $stageDir): string
     {
         $path = $stageDir . '/' . self::STAGE_META_FILE;
@@ -1686,6 +2309,23 @@ class BxGithubModuleUpdater
         return is_array($meta) ? (string) ($meta['version'] ?? '') : $this->currentVersion;
     }
 
+    /**
+     * Stellt Manifest- und Versionszustand einer nicht abgeschlossenen Stage her.
+     *
+     * Das Feld had_manifest muss den Zustand vor der Installation eindeutig
+     * dokumentieren. Gab es ein Manifest, wird die verifizierbare Sicherung
+     * wiederhergestellt; gab es keines und wurde inzwischen eines erzeugt, wird
+     * es entfernt. Die Datenbankversion wird nur dann auf from_version gesetzt,
+     * wenn sie aktuell exakt der im Stage-Datensatz genannten Zielversion
+     * entspricht. Einzelne Fehler werden gesammelt, damit beide Bereiche
+     * möglichst unabhängig repariert werden.
+     *
+     * @param string $stageDir Stage mit stage-meta.json und optionalem altem Manifest.
+     *
+     * @return list<string> Wiederherstellungsfehler für Manifest und/oder Version.
+     *
+     * @sideeffect Kann installed-manifest.json und TABLE_CONFIGURATION verändern.
+     */
     private function restoreStageMetadata(string $stageDir): array
     {
         $metaPath = $stageDir . '/' . self::STAGE_META_FILE;
@@ -1738,6 +2378,23 @@ class BxGithubModuleUpdater
         return $errors;
     }
 
+    /**
+     * Hängt einen kompakten JSON-Lines-Datensatz an das Update-Audit-Log an.
+     *
+     * Erfolg oder Fehler, Version, ZIP-Prüfsumme, Zahl geänderter Dateien, Fehlertext
+     * und atomarer Zeitstempel werden protokolliert. Audit-Ausgabe darf ein bereits
+     * abgeschlossenes Update niemals nachträglich fehlschlagen lassen; deshalb
+     * werden alle lokalen Schreib- und Kodierungsfehler bewusst unterdrückt.
+     *
+     * @param bool $success Ob der dokumentierte Updatevorgang erfolgreich war.
+     * @param string $version Betroffene Zielversion.
+     * @param string $zipHash SHA-256 des vollständigen ZIP, sofern bekannt.
+     * @param int $changedFiles Anzahl geänderter Dateien.
+     * @param string $error Optionale Fehler- oder Hinweisbeschreibung.
+     *
+     * @sideeffect Hängt einen Datensatz an update-audit.log an; Fehler bleiben
+     *             absichtlich ohne Rückwirkung.
+     */
     private function writeAuditEntry(
         bool $success,
         string $version,
@@ -1767,6 +2424,18 @@ class BxGithubModuleUpdater
         }
     }
 
+    /**
+     * Entfernt eine Datei, einen Link oder einen gesamten Verzeichnisbaum.
+     *
+     * Die Methode ist auf interne Stage-/Trash-Pfade zugeschnitten und verwendet
+     * absichtlich best-effort-Operationen: Bereinigungsfehler dürfen keinen
+     * erfolgreich abgeschlossenen Updatezustand in ein fachliches Fehlschlagen
+     * verwandeln. Verzeichnislinks werden selbst gelöscht, niemals verfolgt.
+     *
+     * @param string $path Vollständiger interner Löschpfad.
+     *
+     * @sideeffect Löscht vorhandene Dateien, Links und Verzeichnisse soweit möglich.
+     */
     private function removeTree(string $path): void
     {
         if (!file_exists($path) && !is_link($path)) {
@@ -1788,6 +2457,16 @@ class BxGithubModuleUpdater
         @rmdir($path);
     }
 
+    /**
+     * Entfernt eine einzelne Datei oder einen symbolischen Link bestmöglich.
+     *
+     * Verzeichnisse werden ausdrücklich nicht entfernt. Die Methode wird etwa
+     * zur Invalidierung des Release-Caches nach erfolgreicher Installation
+     * verwendet. Ein nicht vorhandener Pfad ist bereits der gewünschte Zustand.
+     *
+     * @param string $path Vollständiger Dateipfad.
+     * @sideeffect Löscht vorhandene Datei oder Link; Fehler werden nicht geworfen.
+     */
     private function removePath(string $path): void
     {
         if (is_file($path) || is_link($path)) {

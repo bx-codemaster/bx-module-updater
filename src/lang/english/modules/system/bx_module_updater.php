@@ -53,8 +53,11 @@ define('MODULE_BX_MODULE_UPDATER_SORT_ORDER_DESC' , 'Position in module list');
 define('MODULE_BX_MODULE_UPDATER_VERSION_TITLE' , 'Version');
 define('MODULE_BX_MODULE_UPDATER_VERSION_DESC' , 'Installed updater version');
 
-define('MODULE_BX_MODULE_UPDATER_CONFIG_ID_TITLE' , 'Configuration ID');
-define('MODULE_BX_MODULE_UPDATER_CONFIG_ID_DESC' , 'Automatically determined.');
+define('MODULE_BX_MODULE_UPDATER_CONFIG_GROUP_ID_TITLE' , 'Configuration ID');
+define('MODULE_BX_MODULE_UPDATER_CONFIG_GROUP_ID_DESC' , 'Automatically determined.');
+
+define('MODULE_BX_MODULE_UPDATER_SCHEMA_VERSION_TITLE' , 'Schema Version');
+define('MODULE_BX_MODULE_UPDATER_SCHEMA_VERSION_DESC' , 'Installed schema version');
 
 define('MODULE_BX_MODULE_UPDATER_UPDATE_AVAILABLE' , 'Version %s is available. Existing module files will be backed up before updating.');
 define('MODULE_BX_MODULE_UPDATER_UPDATE_BUTTON' , 'Update to version %s');

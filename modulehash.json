@@ -3,12 +3,16 @@
     "scopes": {
         "shop-root": {
             "hashes": {
-                "/admin_1x2y3z/classes/BX/Github/BxGithubModuleUpdater.php": "6bceba001127994ed0715a5dce004ce8",
-                "/admin_1x2y3z/classes/BX/Github/BxModuleMigration.php": "4c72cd1ad708a0faffb886fe0bfad30d",
                 "/admin_1x2y3z/images/icons/heading/bx_module_updater.png": "43e7a816e829251cd30ff18af5bcc2d1",
-                "/admin_1x2y3z/includes/modules/system/bx_module_updater.php": "29dfa8e556198424f7cb61b4ef657efb",
-                "/lang/english/modules/system/bx_module_updater.php": "931a183619158af7afc6f070281cdf9f",
-                "/lang/german/modules/system/bx_module_updater.php": "a29f8b514477e64b6e1843c7ba022fd4"
+                "/admin_1x2y3z/includes/classes/BX/Github/BxGithubModuleUpdater.php": "0d097d3ea35cf3c5a6660ee23270df20",
+                "/admin_1x2y3z/includes/classes/BX/Github/BxModuleMigration.php": "ce3327a2144adc9fc05a267324b49515",
+                "/admin_1x2y3z/includes/classes/BX/Github/BxModuleUpdaterMigrations.php": "e14743a7418345f8f9f150ee3f5d496d",
+                "/admin_1x2y3z/includes/extra/bx_config/.htaccess": "becfc12f3ad1d93a34da699b28053f73",
+                "/admin_1x2y3z/includes/extra/bx_config/bx_module_registry.php": "07c057c5e66ffd61f3b3b0e4514fbb21",
+                "/admin_1x2y3z/includes/extra/bx_config/bx_modules/bx_module_updater.php": "a58be9c8499c96bfb331621a7c500b9b",
+                "/admin_1x2y3z/includes/modules/system/bx_module_updater.php": "f0c96db8406598a33710ee01ab760e3e",
+                "/lang/english/modules/system/bx_module_updater.php": "18cea12f62840687a4cebad92f230d11",
+                "/lang/german/modules/system/bx_module_updater.php": "eed27e6d07de54795baf2bbbdcc7df6c"
             }
         },
         "shop-vendor-mmlc": {
